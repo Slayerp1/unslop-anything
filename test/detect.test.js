@@ -1671,6 +1671,22 @@ test("transition-all flags a JSX transition prop set to all, not a named propert
   }
 });
 
+test("reduced-motion reads the reduced-motion hooks of Chakra UI, VueUse and Svelte (issue #1096)", () => {
+  const rm = (src, file) => scanSource(src, file, { kind: "web" }).filter((f) => f.rule === "reduced-motion").map((f) => f.line);
+  const chakra = 'import { usePrefersReducedMotion } from "@chakra-ui/react";\nexport function Hero() {\n  const reduce = usePrefersReducedMotion();\n  return <div className={reduce ? "" : "animate-bounce"} />;\n}\n';
+  const vue = "<script setup>\nimport { usePreferredReducedMotion } from \"@vueuse/core\";\nconst motion = usePreferredReducedMotion();\n</script>\n<template><div :class=\"motion === 'reduce' ? '' : 'animate-bounce'\"></div></template>\n";
+  const svelte = '<script>\n  import { prefersReducedMotion } from "svelte/motion";\n</script>\n<div class={prefersReducedMotion.current ? "" : "animate-bounce"}></div>\n';
+  assert.deepStrictEqual(rm(chakra, "Hero.tsx"), []);
+  assert.deepStrictEqual(rm(vue, "Hero.vue"), []);
+  assert.deepStrictEqual(rm(svelte, "Hero.svelte"), []);
+  // The names only count as code: in a comment or a string they guard nothing.
+  assert.deepStrictEqual(rm('// TODO: usePrefersReducedMotion()\nexport const Hero = () => <div className="animate-bounce" />;\n', "Hero.tsx"), [2]);
+  assert.deepStrictEqual(rm('const note = "prefersReducedMotion.current";\nexport const Hero = () => <div className="animate-bounce" />;\n', "Hero.tsx"), [2]);
+  // Existing cases: Framer Motion's hook is read, and an unguarded bounce reports.
+  assert.deepStrictEqual(rm('import { useReducedMotion } from "framer-motion";\nexport function Hero() {\n  const reduce = useReducedMotion();\n  return <div className={reduce ? "" : "animate-bounce"} />;\n}\n', "Hero.tsx"), []);
+  assert.deepStrictEqual(rm('export const Hero = () => <div className="animate-bounce" />;\n', "Hero.tsx"), [1]);
+});
+
 test("reduced-motion flags animations with no prefers-reduced-motion fallback (issue #72)", () => {
   // Only the reduced-motion rule: decorative-pulse (#383) reports bounce whether or not it is guarded.
   const reducedOnly = (src, file) => scanSource(src, file).filter((f) => f.rule === "reduced-motion");
