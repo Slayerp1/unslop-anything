@@ -10070,6 +10070,29 @@ test("unvirtualized-list reads every SwiftUI ScrollView head on a line the same 
   assert.deepStrictEqual(lines(`ScrollView(showsIndicators: settings.ScrollView) {\n  ${row}}\n`), [1]);
 });
 
+test("decorative-pulse and reduced-motion leave a role=status or aria-busy skeleton wrapper alone (issue #1095)", () => {
+  const rules = (src) => scanSource(src, "Card.tsx", { kind: "web" }).map((f) => f.rule);
+  // Flowbite: animate-pulse on a wrapper without a background, announced as loading.
+  const flowbite = '<div role="status" className="max-w-sm animate-pulse">\n  <div className="h-2.5 w-48 rounded-full bg-gray-200" />\n  <span className="sr-only">Loading...</span>\n</div>\n';
+  assert.deepStrictEqual(rules(flowbite), []);
+  assert.deepStrictEqual(rules('<div aria-busy="true" className="space-y-3 animate-pulse">\n  <div className="h-4 rounded bg-gray-200" />\n</div>\n'), []);
+  assert.deepStrictEqual(rules("<div role='status' aria-live=\"polite\" class='animate-pulse'></div>\n"), []);
+  // Only the pulse is a loading state: ping and bounce on a status wrapper still report.
+  assert.ok(rules('<div role="status" className="animate-ping" />\n').includes("decorative-pulse"));
+  assert.ok(rules('<div aria-busy="true" className="animate-pulse hover:animate-bounce" />\n').includes("decorative-pulse"));
+  // No loading role: a pulsing badge still reports, and so do aria-busy="false" and another role.
+  for (const src of [
+    '<span className="rounded-full bg-indigo-500 px-2 animate-pulse">New</span>\n',
+    '<div aria-busy="false" className="animate-pulse" />\n',
+    '<div role="alert" className="animate-pulse" />\n',
+  ]) {
+    const found = rules(src);
+    assert.ok(found.includes("decorative-pulse") && found.includes("reduced-motion"), src);
+  }
+  // A gray skeleton bar stays quiet, as before.
+  assert.deepStrictEqual(rules('<div className="h-4 w-32 rounded bg-gray-200 animate-pulse" />\n'), []);
+});
+
 test("decorative-pulse and reduced-motion leave shadcn/ui's Skeleton alone (issue #497)", () => {
   const rules = (src, file) => scanSource(src, file, { kind: "web" }).map((f) => f.rule);
   const shadcn = 'function Skeleton({ className, ...props }) {\n  return <div data-slot="skeleton" className={cn("bg-accent animate-pulse rounded-md", className)} {...props} />\n}\n';

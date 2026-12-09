@@ -1790,6 +1790,10 @@ function isSkeletonPulse(code, m, file) {
   const owner = ownerTag(code, m.index);
   if (owner === null) return false;
   if (/^<[\w.:-]*skeleton/i.test(owner)) return true;
+  // A wrapper announced to assistive tech as loading (Flowbite's skeleton and many hand-written
+  // ones, #1095): role="status" or aria-busy="true", with the gray bars as children.
+  if (/(?:^|\s)role\s*=\s*(?:"status"|'status')/i.test(owner)) return true;
+  if (/(?:^|\s)aria-busy\s*=\s*(?:"true"|'true')/i.test(owner)) return true;
   // In a {...} value only its string literals are values: n < skeletonCount ? ... is a condition,
   // and so is a literal compared with ===, !==, == or != (page === "skeleton" ? ...).
   for (const a of matches(/(?:^|\s)(?:data-slot|className|class)\s*=\s*("[^"]*"|'[^']*'|\{[^}]*\})/i, owner)) {
