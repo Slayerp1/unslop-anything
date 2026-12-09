@@ -93,6 +93,21 @@ test("breadcrumbs-in-app reports a trail once per file, in a mobile project", ()
   assert.deepStrictEqual(rulesFor("function Breadcrumbs(items) {}\n", "a.tsx"), []);
 });
 
+test("breadcrumbs-in-app skips a Sentry Breadcrumb(...), a crash-report log entry (issue #1085)", () => {
+  const crumbs = (src, file) => scanSource(src, file, { kind: "mobile" }).filter((f) => f.rule === "breadcrumbs-in-app").map((f) => f.line);
+  assert.deepStrictEqual(crumbs('import io.sentry.Breadcrumb\nimport io.sentry.Sentry\n\nfun onLogin() {\n  val crumb = Breadcrumb()\n  crumb.message = "Login"\n  Sentry.addBreadcrumb(crumb)\n}\n', "Auth.kt"), []);
+  assert.deepStrictEqual(crumbs('import Sentry\n\nfunc onLogin() {\n  let crumb = Breadcrumb(level: .info, category: "auth")\n  SentrySDK.addBreadcrumb(crumb)\n}\n', "Auth.swift"), []);
+  assert.deepStrictEqual(crumbs("import 'package:sentry_flutter/sentry_flutter.dart';\n\nvoid onLogin() {\n  Sentry.addBreadcrumb(Breadcrumb(message: 'Login'));\n}\n", "auth.dart"), []);
+  assert.deepStrictEqual(crumbs("import 'package:sentry/sentry.dart';\n\nfinal crumb = Breadcrumb(message: 'Login');\n", "log.dart"), []);
+  // A Sentry package URI in an ordinary string is not an import.
+  assert.deepStrictEqual(crumbs("const sdkUri = 'package:sentry/sentry.dart';\nWidget path() => Breadcrumb(items: items);\n", "path.dart"), [2]);
+  // Without a Sentry import the same call is still a component, and a Compose
+  // Breadcrumbs { } or a JSX trail still reports next to a Sentry import.
+  assert.deepStrictEqual(crumbs('Breadcrumb(items = listOf("Home", "Cart"))\n', "Path.kt"), [1]);
+  assert.deepStrictEqual(crumbs('import io.sentry.Sentry\n\nBreadcrumbs { Text("Home") }\n', "Path.kt"), [3]);
+  assert.deepStrictEqual(crumbs("<Breadcrumbs>\n  <Link>Home</Link>\n</Breadcrumbs>\n", "Settings.tsx"), [1]);
+});
+
 test("safe-area-off flags .ignoresSafeArea(.all) forms, not backgrounds", () => {
   const flagged = [
     "VStack { }.ignoresSafeArea(.all)",
@@ -750,6 +765,26 @@ test("buzzword-copy flags every form of harness, streamline, transform and boost
   );
   // Near misses stay quiet.
   assert.deepStrictEqual(buzz("<p>A streamlined checkout</p>\n<p>We transformed the data</p>\n<p>Harnessing solar power</p>\n"), []);
+});
+
+test("buzzword-copy flags unlock the power of in every form (issue #1106)", () => {
+  const buzz = (src, file = "Hero.tsx") => scanSource(src, file).filter((f) => f.rule === "buzzword-copy").map((f) => f.line);
+  const hero = [
+    "<p>Unlock the power of AI</p>",
+    "<p>Unlock the full power of your data</p>",
+    "<p>Unlocking the power of your team</p>",
+    "<p>It unlocks the power of the cloud.</p>",
+    "<p>We unlocked the power of search.</p>",
+    "<p>Unlocking your full potential</p>",
+  ].join("\n") + "\n";
+  assert.deepStrictEqual(buzz(hero), [1, 2, 3, 4, 5, 6]);
+  // The existing phrases keep working.
+  assert.deepStrictEqual(buzz("<p>Unlock your full potential</p>\n<p>Harness the power of AI</p>\n"), [1, 2]);
+  // An ordinary unlock, and the power button, stay quiet.
+  assert.deepStrictEqual(buzz("<p>Unlock the door with your phone</p>\n<p>Unlock the power button</p>\n<p>Unlocking the powerful features</p>\n"), []);
+  // JSX that wraps the phrase across source lines still renders it, and still reports.
+  assert.deepStrictEqual(buzz("<h1>\n  Unlock the\n  power of AI\n</h1>\n"), [2]);
+  assert.deepStrictEqual(buzz("<h1>\n  Unlock the\n  power button\n</h1>\n"), []);
 });
 
 test("buzzword-copy skips all-in-one inside identifiers, not copy (issue #475)", () => {
@@ -1542,6 +1577,19 @@ test("vague-button flags repeated vague link labels, counted per family (issue #
   assert.deepStrictEqual(lines('<a href="/a">Learn more<span className="sr-only"> about sync</span></a>\n<a href="/b">Read more</a>\n'), []);
 });
 
+test("vague-button reads Nuxt's <NuxtLink> and <nuxt-link> like <RouterLink> (issue #1102)", () => {
+  const lines = (src) => scanSource(src, "Features.vue", { kind: "web" }).filter((f) => f.rule === "vague-button").map((f) => f.line);
+  // The issue's repro: a repeated vague label and "Click here" in Nuxt's link.
+  assert.deepStrictEqual(lines('<template>\n  <NuxtLink to="/sync">Learn more</NuxtLink>\n  <NuxtLink to="/share">Learn more</NuxtLink>\n</template>\n'), [2, 3]);
+  assert.deepStrictEqual(lines('<template>\n  <nuxt-link to="/sync">Read more</nuxt-link>\n  <nuxt-link to="/share">Read more</nuxt-link>\n</template>\n'), [2, 3]);
+  assert.deepStrictEqual(lines('<template>\n  <NuxtLink to="/signup">Click here</NuxtLink>\n</template>\n'), [2]);
+  // The same links as <RouterLink> already report.
+  assert.deepStrictEqual(lines('<template>\n  <RouterLink to="/sync">Learn more</RouterLink>\n  <RouterLink to="/share">Learn more</RouterLink>\n</template>\n'), [2, 3]);
+  // A single "Learn more" in a NuxtLink stays quiet, and so does an aria-labelled pair.
+  assert.deepStrictEqual(lines('<template>\n  <NuxtLink to="/sync">Learn more</NuxtLink>\n</template>\n'), []);
+  assert.deepStrictEqual(lines('<template>\n  <NuxtLink to="/a" aria-label="Learn about sync">Learn more</NuxtLink>\n  <NuxtLink to="/b" aria-label="Learn about sharing">Learn more</NuxtLink>\n</template>\n'), []);
+});
+
 test("transition-all stops at the quote that ends a CSS-in-JS value", () => {
   // `all` in a later property of a style object is not part of the transition.
   const pointerEvents = 'const s = { transition: "opacity .2s", pointerEvents: "all" };\n';
@@ -1666,6 +1714,30 @@ test("transition-all flags a JSX transition prop set to all, not a named propert
     '<Box transitionProperty="transform">x</Box>\n',
     "<motion.div transition={{ duration: 0.2 }}>x</motion.div>\n",
     '<Box transition="all-in-one 200ms">x</Box>\n',
+  ]) {
+    assert.deepStrictEqual(lines(src), [], src);
+  }
+});
+
+test("transition-all flags el.style.transition = \"all ...\" with spaces around the = (issue #1094)", () => {
+  const lines = (src) =>
+    scanSource(src, "menu.js", { kind: "web" }).filter((f) => f.rule === "transition-all").map((f) => f.line);
+
+  // Plain JavaScript usually sets the style with a space on each side of =;
+  // the result must not depend on that formatting.
+  for (const src of [
+    'menu.style.transition = "all 0.3s ease";\n',
+    "panel.style.transitionProperty = 'all';\n",
+    'menu.style.transition="all 0.3s ease";\n',
+    'menu.style.transition  =  `all 200ms`;\n',
+  ]) {
+    assert.deepStrictEqual(lines(src), [1], src);
+  }
+
+  // A named property stays quiet with any spacing.
+  for (const src of [
+    'menu.style.transition = "opacity 0.3s ease";\n',
+    "panel.style.transitionProperty = 'transform';\n",
   ]) {
     assert.deepStrictEqual(lines(src), [], src);
   }
@@ -3514,6 +3586,23 @@ test("focus-removed treats focus:ring-0 and focus:shadow-none as removals, not r
   assert.deepStrictEqual(lines('<input className="focus:outline-none focus:border-blue-500 focus:cursor-text" />\n'), []);
 });
 
+test("focus-removed treats focus:border-none as a removal, like focus:border-0 (issue #1104)", () => {
+  const lines = (src, file = "Search.tsx") => scanSource(src, file).filter((f) => f.rule === "focus-removed").map((f) => f.line);
+  const inputs = [
+    '<input className="border-none outline-none focus:border-none focus:outline-none" />',
+    '<input className="focus:outline-none focus:ring-0 focus:border-none" />',
+    '<input className="focus:outline-none sm:focus:border-none" />',
+    '<input className="focus-visible:outline-none focus-visible:border-none" />',
+    '<input className="border-none outline-none focus:border-0 focus:outline-none" />',
+    "",
+  ].join("\n");
+  assert.deepStrictEqual(lines(inputs), [1, 2, 3, 4, 5]);
+  // A real replacement next to it still counts.
+  assert.deepStrictEqual(lines('<input className="focus:outline-none focus:border-none focus:ring-2 focus:ring-blue-500" />\n'), []);
+  assert.deepStrictEqual(lines('<input className="focus:outline-none focus:ring-2 focus:ring-blue-500" />\n'), []);
+  assert.deepStrictEqual(lines('<input className="focus:outline-none focus:border-blue-500" />\n'), []);
+});
+
 test("focus-removed flags outline: none and outline: 0 in JS/TS files (issue #225)", () => {
   const lines = (src, file = "Field.tsx") => scanSource(src, file, { kind: "web" }).filter((f) => f.rule === "focus-removed").map((f) => f.line);
   // Issue #225 repro:
@@ -4136,6 +4225,19 @@ test("placeholder-label checks shadcn/ui <Input> and <Textarea> (issue #495)", (
   // The same exemptions as the lowercase tags, with shadcn's <Label>.
   assert.deepStrictEqual(rulesFor('<Input placeholder="Email" aria-label="Email" />\n'), []);
   assert.deepStrictEqual(rulesFor('<Label htmlFor="email">Email</Label>\n<Input id="email" placeholder="you@example.com" />\n'), []);
+  // The UI kits' label components take the same htmlFor (#1110).
+  assert.deepStrictEqual(rulesFor('<FieldLabel htmlFor="email">Email</FieldLabel>\n<input id="email" placeholder="you@x.com" />\n'), []);
+  assert.deepStrictEqual(rulesFor('<FormLabel htmlFor="email">Email</FormLabel>\n<input id="email" placeholder="you@x.com" />\n'), []);
+  assert.deepStrictEqual(rulesFor('<InputLabel htmlFor="email">Email</InputLabel>\n<input id="email" placeholder="you@x.com" />\n'), []);
+  // A component whose htmlFor points at another id does not label this input.
+  assert.deepStrictEqual(rulesFor('<FieldLabel htmlFor="name">Name</FieldLabel>\n<input id="email" placeholder="you@x.com" />\n'), ["placeholder-label"]);
+  // An expression id and a literal id are different ids even when the text matches.
+  assert.deepStrictEqual(rulesFor('<label htmlFor={emailId}>Email</label>\n<input id="emailId" placeholder="you@x.com" />\n'), ["placeholder-label"]);
+  assert.deepStrictEqual(rulesFor('<label htmlFor="email">Email</label>\n<input id={email} placeholder="you@x.com" />\n'), ["placeholder-label"]);
+  assert.deepStrictEqual(rulesFor('<label htmlFor={id}>Email</label>\n<input id={id} placeholder="you@x.com" />\n'), []);
+  // A brace-wrapped string literal is still a literal id.
+  assert.deepStrictEqual(rulesFor('<label htmlFor={"email"}>Email</label>\n<input id="email" placeholder="you@x.com" />\n'), []);
+  assert.deepStrictEqual(rulesFor('<label htmlFor="email">Email</label>\n<input id={"email"} placeholder="you@x.com" />\n'), []);
   assert.deepStrictEqual(rulesFor('<Label>Email <Input placeholder="you@example.com" /></Label>\n'), []);
   assert.deepStrictEqual(rulesFor('<Label htmlFor="name">Name</Label>\n<Input id="email" placeholder="Email" />\n'), ["placeholder-label"]);
   // HeroUI / Mantine inputs carry their own label prop.
@@ -4339,6 +4441,20 @@ test("unverified-claim flags more audience nouns and × in speed claims (issue #
   assert.deepStrictEqual(rulesFor("<p>Scale: 2×</p>\n"), []);
   // A noun that only starts a longer word is not an audience.
   assert.deepStrictEqual(rulesFor("<p>Join 10 membership workshops</p>\n"), []);
+});
+
+test("unverified-claim reads subscribers, readers and clients as an audience (issue #1105)", () => {
+  const rulesFor = (src) => scanSource(src, "Newsletter.tsx", { kind: "web" }).map((f) => f.rule);
+  // The issue's repro: newsletter and agency social proof.
+  assert.deepStrictEqual(rulesFor("<p>Join 10,000+ subscribers</p>\n"), ["unverified-claim"]);
+  assert.deepStrictEqual(rulesFor("<p>Join 25,000 readers every Friday</p>\n"), ["unverified-claim"]);
+  assert.deepStrictEqual(rulesFor("<p>Trusted by 500+ clients</p>\n"), ["unverified-claim"]);
+  assert.deepStrictEqual(rulesFor("<p>50K+ subscribers</p>\n"), ["unverified-claim"]);
+  assert.deepStrictEqual(rulesFor("<p>Loved by 3,000 readers</p>\n"), ["unverified-claim"]);
+  assert.deepStrictEqual(rulesFor("<p>1,200+ clients</p>\n"), ["unverified-claim"]);
+  // The words on their own are not claims.
+  assert.deepStrictEqual(rulesFor("<p>Manage your subscribers</p>\n"), []);
+  assert.deepStrictEqual(rulesFor("<p>Our readers write in</p>\n"), []);
 });
 
 test("unverified-claim flags a speed claim written as \"3 times faster\" (issue #823)", () => {
@@ -5400,6 +5516,31 @@ test("sparkle-icon flags sparkle-derived SF Symbols but not words containing spa
 
   const findings = scanSource(src, "a.swift").filter((f) => f.rule === "sparkle-icon");
   assert.deepStrictEqual(findings.map((f) => f.line), [5, 6, 7, 8, 9, 10, 11]);
+});
+
+test("sparkle-icon skips a Swift import of the Sparkle update framework (issue #1076)", () => {
+  const sparkle = (src, file) => scanSource(src, file).filter((f) => f.rule === "sparkle-icon").map((f) => f.line);
+  const updater = [
+    "import SwiftUI",
+    "import Sparkle",
+    "@_exported import Sparkle",
+    "@testable import Sparkle",
+    "  import Sparkle // updates",
+    "",
+    "let updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)",
+    "",
+  ].join("\n");
+  assert.deepStrictEqual(sparkle(updater, "UpdaterController.swift"), []);
+  // A long block comment between import and the module name does not hide the import.
+  assert.deepStrictEqual(sparkle(`import /* ${"x".repeat(300)} */ Sparkle\n`, "Updater.swift"), []);
+  // Swift 6 access-level imports.
+  assert.deepStrictEqual(sparkle("public import Sparkle\ninternal import Sparkle\n@preconcurrency private import Sparkle\n", "Updater.swift"), []);
+  // A long line of Sparkle names, none of them an import, still reports.
+  assert.deepStrictEqual(sparkle(`let icons = [${"Sparkle, ".repeat(2000)}]\n`, "Icons.swift"), [1]);
+  // Real sparkle icons keep reporting, in Swift and in an import from an icon package.
+  assert.deepStrictEqual(sparkle('import Sparkle\n\nImage(systemName: "sparkles")\n', "AskButton.swift"), [3]);
+  assert.deepStrictEqual(sparkle('import { Sparkle } from "lucide-react";\n', "AskButton.tsx"), [1]);
+  assert.deepStrictEqual(sparkle('import Sparkle from "./icons/Sparkle";\n', "AskButton.tsx"), [1]);
 });
 
 test("sparkle-icon ignores prose apostrophes but still scans later literals", () => {
@@ -7175,6 +7316,20 @@ test("clickable-div flags onClick on MUI and Chakra layout components like Box a
 
   // Rendering a real control (MUI component, Chakra as) keeps it quiet.
   assert.deepStrictEqual(linesFor('<Box component="button" onClick={open}>Open</Box>\n'), []);
+  // Avatar and Chip render a real control too when MUI is told to (#1026 follow-up).
+  assert.deepStrictEqual(linesFor('<Avatar component="button" onClick={open}>AD</Avatar>\n'), []);
+  assert.deepStrictEqual(linesFor('<Avatar component={ButtonBase} onClick={open}>AD</Avatar>\n'), []);
+  assert.deepStrictEqual(linesFor('<Chip component="button" onClick={open} label="Tag" />\n'), []);
+  // A conditional target can render a div, so a leading "button" is not enough.
+  assert.deepStrictEqual(linesFor('<Avatar component={"button" === mode ? "button" : "div"} onClick={open}>AD</Avatar>\n'), [1]);
+  assert.deepStrictEqual(linesFor('<Chip component={"a" === m ? "a" : "div"} href="/x" onClick={go}>T</Chip>\n'), [1]);
+  // The whole value in braces is still a static target.
+  assert.deepStrictEqual(linesFor('<Avatar component={"button"} onClick={open}>AD</Avatar>\n'), []);
+  // A spread after the target can override it, so the exemption does not hold.
+  assert.deepStrictEqual(linesFor('<Avatar component="button" {...props} onClick={open}>AD</Avatar>\n'), [1]);
+  assert.deepStrictEqual(linesFor('<Box component="button" {...rest} onClick={open}>Open</Box>\n'), [1]);
+  // A spread written before the target does not: the explicit value wins.
+  assert.deepStrictEqual(linesFor('<Avatar {...props} component="button" onClick={open}>AD</Avatar>\n'), []);
   assert.deepStrictEqual(linesFor('<Box component="a" href="/plan" onClick={open}>Plan</Box>\n'), []);
   assert.deepStrictEqual(linesFor('<Box as="button" onClick={open}>Open</Box>\n'), []);
   assert.deepStrictEqual(linesFor('<Box as="a" href="/plan" onClick={open}>Plan</Box>\n'), []);
@@ -10084,6 +10239,29 @@ test("unvirtualized-list reads every SwiftUI ScrollView head on a line the same 
   assert.deepStrictEqual(lines(`SwiftUI.ScrollView {\n  ${row}}\n`), [1]);
   assert.deepStrictEqual(lines(`ScrollView(.horizontal, showsIndicators: settings.ScrollView) {\n  ${row}}\n`), []);
   assert.deepStrictEqual(lines(`ScrollView(showsIndicators: settings.ScrollView) {\n  ${row}}\n`), [1]);
+});
+
+test("decorative-pulse and reduced-motion leave a role=status or aria-busy skeleton wrapper alone (issue #1095)", () => {
+  const rules = (src) => scanSource(src, "Card.tsx", { kind: "web" }).map((f) => f.rule);
+  // Flowbite: animate-pulse on a wrapper without a background, announced as loading.
+  const flowbite = '<div role="status" className="max-w-sm animate-pulse">\n  <div className="h-2.5 w-48 rounded-full bg-gray-200" />\n  <span className="sr-only">Loading...</span>\n</div>\n';
+  assert.deepStrictEqual(rules(flowbite), []);
+  assert.deepStrictEqual(rules('<div aria-busy="true" className="space-y-3 animate-pulse">\n  <div className="h-4 rounded bg-gray-200" />\n</div>\n'), []);
+  assert.deepStrictEqual(rules("<div role='status' aria-live=\"polite\" class='animate-pulse'></div>\n"), []);
+  // Only the pulse is a loading state: ping and bounce on a status wrapper still report.
+  assert.ok(rules('<div role="status" className="animate-ping" />\n').includes("decorative-pulse"));
+  assert.ok(rules('<div aria-busy="true" className="animate-pulse hover:animate-bounce" />\n').includes("decorative-pulse"));
+  // No loading role: a pulsing badge still reports, and so do aria-busy="false" and another role.
+  for (const src of [
+    '<span className="rounded-full bg-indigo-500 px-2 animate-pulse">New</span>\n',
+    '<div aria-busy="false" className="animate-pulse" />\n',
+    '<div role="alert" className="animate-pulse" />\n',
+  ]) {
+    const found = rules(src);
+    assert.ok(found.includes("decorative-pulse") && found.includes("reduced-motion"), src);
+  }
+  // A gray skeleton bar stays quiet, as before.
+  assert.deepStrictEqual(rules('<div className="h-4 w-32 rounded bg-gray-200 animate-pulse" />\n'), []);
 });
 
 test("decorative-pulse and reduced-motion leave shadcn/ui's Skeleton alone (issue #497)", () => {

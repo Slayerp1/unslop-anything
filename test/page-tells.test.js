@@ -351,6 +351,16 @@ test("animate-layout flags transitions and keyframes on width, height, position 
   assert.deepStrictEqual(linesFor("animate-layout", '<div className="transition-[height] duration-200" />\n', "a.tsx"), [1]);
   assert.deepStrictEqual(linesFor("animate-layout", 'const style = { transition: "height .2s ease" };\n', "a.tsx"), [1]);
   assert.deepStrictEqual(linesFor("animate-layout", "@keyframes grow {\n  from { width: 0 }\n  to { width: 100% }\n}\n", "a.css"), [1]);
+  // The keyframe branch reads the same layout properties as the transition branch (#1109).
+  assert.deepStrictEqual(linesFor("animate-layout", "@keyframes slide {\n  from { inset: 0 }\n  to { inset: 100% }\n}\n", "a.css"), [1]);
+  assert.deepStrictEqual(linesFor("animate-layout", "@keyframes grow2 {\n  from { gap: 0 }\n  to { gap: 1rem }\n}\n", "a.css"), [1]);
+  assert.deepStrictEqual(linesFor("animate-layout", "@keyframes list {\n  from { grid-template-rows: 0fr }\n  to { grid-template-rows: 1fr }\n}\n", "a.css"), [1]);
+  // Opacity and transform are the fix, not the tell.
+  assert.deepStrictEqual(linesFor("animate-layout", "@keyframes fade {\n  from { opacity: 0 }\n  to { opacity: 1 }\n}\n", "a.css"), []);
+  // CSS property names are case-insensitive.
+  assert.deepStrictEqual(linesFor("animate-layout", "@keyframes slide2 {\n  from { INSET: 0 }\n  to { INSET: 100% }\n}\n", "a.css"), [1]);
+  // A quoted value that looks like a declaration is not one.
+  assert.deepStrictEqual(linesFor("animate-layout", "@keyframes fade2 {\n  to { --label: \"gap: 1rem\"; opacity: 1 }\n}\n", "a.css"), []);
   assert.deepStrictEqual(linesFor("animate-layout", ".a { transition: opacity .2s, transform .2s; }\n", "a.css"), []);
   assert.deepStrictEqual(linesFor("animate-layout", ".a { transition: max-height .3s, line-height .2s; }\n", "a.css"), []);
   assert.deepStrictEqual(linesFor("animate-layout", 'const style = { transition: "opacity .2s", width: 100 };\n', "a.tsx"), []);
