@@ -726,6 +726,24 @@ test("buzzword-copy flags every form of unleash and elevate your (issue #785)", 
   assert.deepStrictEqual(buzz("const { unleashed } = state;\nconst cfg = { unleashing: true };\n", "flags.ts"), []);
 });
 
+test("buzzword-copy flags every form of unlock the power of (issue #1106)", () => {
+  const buzz = (src, file = "Hero.tsx") => scanSource(src, file).filter((f) => f.rule === "buzzword-copy").map((f) => f.line);
+  const hero = [
+    "<h1>Unlock the power of AI</h1>",
+    "<p>Unlock the full power of your data</p>",
+    "<p>It unlocks the power of the cloud.</p>",
+    "<p>We unlocked the power of search.</p>",
+    "<p>Unlocking the power of automation</p>",
+    "<p>Unlock your full potential</p>",
+  ].join("\n") + "\n";
+  assert.deepStrictEqual(buzz(hero), [1, 2, 3, 4, 5, 6]);
+  // No "of": a door, a button, or a plain feature stays quiet.
+  assert.deepStrictEqual(
+    buzz("<p>Unlock the door with your phone</p>\n<p>Unlock the power button</p>\n<p>Unlocked the power settings</p>\n"),
+    [],
+  );
+});
+
 test("buzzword-copy flags every form of harness, streamline, transform and boost in their phrases (issue #821)", () => {
   const buzz = (src, file = "Hero.tsx") => scanSource(src, file).filter((f) => f.rule === "buzzword-copy").map((f) => f.line);
   const hero = [
