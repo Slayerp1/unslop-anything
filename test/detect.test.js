@@ -7145,6 +7145,22 @@ test("clickable-div flags click handlers on dl, dt, dd, ul and ol (issue #849)",
   assert.deepStrictEqual(linesFor("<List onClick={pick} />\n"), []);
 });
 
+test("clickable-div flags onClick on Chakra's HStack, VStack, Center and Text and Mantine's Group (issue #1103)", () => {
+  const rules = (src) => scanSource(src, "Row.tsx", { kind: "web" }).map((f) => `${f.rule}:${f.line}`);
+  for (const t of ["HStack", "VStack", "Center", "Text", "Group"]) {
+    assert.deepStrictEqual(rules(`<${t} onClick={openSettings}>Settings</${t}>\n`), ["clickable-div:1"], t);
+  }
+  // `as` picks a real control, as for Box and Stack.
+  assert.deepStrictEqual(rules('<HStack as="button" onClick={open}>Settings</HStack>\n'), []);
+  assert.deepStrictEqual(rules('<Text as="a" href="/plan" onClick={track}>Plan</Text>\n'), []);
+  // Names that only start the same way are other components.
+  assert.deepStrictEqual(rules("<TextField onClick={go} />\n"), []);
+  assert.deepStrictEqual(rules("<GroupAvatar onClick={go} />\n"), []);
+  // Existing cases are unchanged.
+  assert.deepStrictEqual(rules("<Stack onClick={openSettings}>Settings</Stack>\n"), ["clickable-div:1"]);
+  assert.deepStrictEqual(rules('<Box as="button" onClick={openSettings}>Settings</Box>\n'), []);
+});
+
 test("clickable-div flags onClick on MUI and Chakra layout components like Box and Stack (issue #713)", () => {
   const linesFor = (src, file = "OrderRow.tsx") =>
     scanSource(src, file)
