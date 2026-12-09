@@ -357,6 +357,18 @@ test("animate-layout flags transitions and keyframes on width, height, position 
   assert.deepStrictEqual(linesFor("animate-layout", "@keyframes loading-bar { to { width: 100% } }\n@keyframes rise { to { transform: none } }\n", "a.css"), []);
 });
 
+test("rtl-physical flags bare border-l, border-r and one-sided rounded corners (issue #1100)", () => {
+  const rtl = (cls) => scanSource(`<html dir="rtl"><aside className="${cls}">x</aside></html>\n`, "Side.tsx", { kind: "web" })
+    .filter((f) => f.rule === "rtl-physical").length;
+  for (const cls of ["border-l", "border-r", "rounded-l", "rounded-r", "rounded-tl", "rounded-tr", "rounded-bl", "rounded-br",
+    "md:border-l", "hover:rounded-tr", "w-64 border-l border-gray-200"]) {
+    assert.strictEqual(rtl(cls), 1, cls);
+  }
+  for (const cls of ["border-red-500", "border-lime-500", "rounded-lg", "md:rounded-lg", "border-s", "rounded-e", "rounded-ss", "border", "rounded"]) {
+    assert.strictEqual(rtl(cls), 0, cls);
+  }
+});
+
 test("rtl-physical flags left and right sides on a right-to-left screen", () => {
   assert.deepStrictEqual(linesFor("rtl-physical", '<html dir="rtl">\n<div class="ml-4 p-2">x</div>\n', "a.html"), [2]);
   assert.deepStrictEqual(linesFor("rtl-physical", '<p className="text-left">مرحبا بكم</p>\n', "a.tsx"), [1]);

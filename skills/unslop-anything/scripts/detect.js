@@ -6833,8 +6833,9 @@ const rules = [
       const hits = [];
       // A responsive or state variant (md:, lg:, hover:) does not make the physical side right
       // to left, so the lookbehind no longer skips a class behind one (issue #1034). The rtl:
-      // and ltr: variants returned above.
-      const physical = /(?<![\w\[-])-?(?:m[lr]|p[lr]|border-[lr]|rounded-[lr]|rounded-[tb][lr]|scroll-[mp][lr])-[\w.\[\]/]+|(?<![\w-])(?:text|float)-(?:left|right)(?![\w-])|(?<![\w-])-?(?:left|right)-[\w.\[\]/]+/;
+      // and ltr: variants returned above. The bare one-sided border and corner classes (border-l,
+      // rounded-tr) count too; border-lime-500 and rounded-lg do not (issue #1100).
+      const physical = /(?<![\w\[-])-?(?:m[lr]|p[lr]|border-[lr]|rounded-[lr]|rounded-[tb][lr]|scroll-[mp][lr])-[\w.\[\]/]+|(?<![\w\[-])(?:border-[lr]|rounded-[lr]|rounded-[tb][lr])(?![\w-])|(?<![\w-])(?:text|float)-(?:left|right)(?![\w-])|(?<![\w-])-?(?:left|right)-[\w.\[\]/]+/;
       for (const m of matches(/(?:class|className)\s*=\s*(?:\{\s*)?(["'`])([^"'`\n]*)\1/, code)) {
         const hit = physical.exec(m[2]);
         if (hit) {
