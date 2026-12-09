@@ -3447,6 +3447,25 @@ test("focus-removed reads a Tailwind @apply line like a class string (issue #706
   assert.deepStrictEqual(lines(vue, "Button.vue"), [4]);
 });
 
+test("focus-removed treats focus:border-none as a removal, not a replacement (issue #1104)", () => {
+  const rules = (src) => scanSource(src, "Search.tsx", { kind: "web" }).map((f) => f.rule);
+  // Borderless search and chat inputs: the border goes away on focus, nothing is drawn instead.
+  for (const src of [
+    '<input className="border-none outline-none focus:border-none focus:outline-none" />\n',
+    '<input className="focus:outline-none focus:ring-0 focus:border-none" />\n',
+    '<input className="outline-none sm:focus:border-none focus:outline-none" />\n',
+    '<input className="focus-visible:outline-none focus-visible:border-none" />\n',
+  ]) {
+    assert.ok(rules(src).includes("focus-removed"), src);
+  }
+  // Same verdict as focus:border-0, which was already a removal.
+  assert.ok(rules('<input className="border-none outline-none focus:border-0 focus:outline-none" />\n').includes("focus-removed"));
+  // Real replacements stay quiet.
+  assert.ok(!rules('<input className="focus:outline-none focus:ring-2 focus:ring-blue-500" />\n').includes("focus-removed"));
+  assert.ok(!rules('<input className="focus:outline-none focus:border-blue-500" />\n').includes("focus-removed"));
+  assert.ok(!rules('<input className="focus:outline-none focus:border-none focus:ring-2" />\n').includes("focus-removed"));
+});
+
 test("focus-removed treats focus:ring-0 and focus:shadow-none as removals, not replacements (issue #398)", () => {
   const lines = (src, file = "Form.tsx") => scanSource(src, file).filter((f) => f.rule === "focus-removed").map((f) => f.line);
   // Issue #398 repro:
