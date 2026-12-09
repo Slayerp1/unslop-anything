@@ -10408,6 +10408,23 @@ test("fixed-text-size reads a positional Density(..., 1f) fontScale (issue #750)
   ]) assert.deepStrictEqual(lines(src), [], src);
 });
 
+test("hover-only reads the event name in @HostListener and addEventListener (issue #1090)", () => {
+  const lines = (src, file, kind = "mobile") => scanSource(src, file, { kind }).filter((f) => f.rule === "hover-only").map((f) => f.line);
+  for (const ev of ["mouseenter", "mouseover", "pointerenter", "pointerover"]) {
+    for (const q of ['"', "'"]) {
+      const directive = `@Directive({ selector: "[tip]" })\nexport class TipDirective {\n  @HostListener(${q}${ev}${q}) show() {}\n}\n`;
+      assert.deepStrictEqual(lines(directive, "tip.directive.ts"), [3], directive);
+      const dom = `const el = document.querySelector(".tip");\nel.addEventListener(${q}${ev}${q}, () => open());\n`;
+      assert.deepStrictEqual(lines(dom, "tip.ts"), [2], dom);
+    }
+  }
+  // Not hover: click and mouseleave. A hover media query, or a web project, stays quiet too.
+  assert.deepStrictEqual(lines('class T {\n  @HostListener("click") open() {}\n}\n', "tip.directive.ts"), []);
+  assert.deepStrictEqual(lines('el.addEventListener("mouseleave", close);\n', "tip.ts"), []);
+  assert.deepStrictEqual(lines('if (window.matchMedia("(hover: hover)").matches) {\n  el.addEventListener("mouseenter", open);\n}\n', "tip.ts"), []);
+  assert.deepStrictEqual(lines('el.addEventListener("mouseenter", open);\n', "tip.ts", "web"), []);
+});
+
 test("hover-only catches Vue, Svelte and Angular mouseenter handlers (issue #515)", () => {
   const lines = (src, file, kind = "mobile") => scanSource(src, file, { kind }).filter((f) => f.rule === "hover-only").map((f) => f.line);
   for (const [src, file] of [
