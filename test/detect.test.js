@@ -1514,6 +1514,26 @@ test("vague-button leaves a title tooltip on an HTML element alone (issue #779)"
   assert.deepStrictEqual(lines('<div onClick={() => { buttons[0].title = "Submit"; }}>Save</div>\n'), [1]);
 });
 
+test("vague-button reads Nuxt's NuxtLink and nuxt-link like RouterLink (issue #1102)", () => {
+  const rules = (src) => scanSource(src, "Features.vue", { kind: "web" }).map((f) => `${f.rule}:${f.line}`);
+  assert.deepStrictEqual(
+    rules('<template>\n  <NuxtLink to="/sync">Learn more</NuxtLink>\n  <NuxtLink to="/share">Learn more</NuxtLink>\n</template>\n'),
+    ["vague-button:2", "vague-button:3"]
+  );
+  assert.deepStrictEqual(
+    rules('<template>\n  <nuxt-link to="/sync">Read more</nuxt-link>\n  <nuxt-link to="/share">Read more</nuxt-link>\n</template>\n'),
+    ["vague-button:2", "vague-button:3"]
+  );
+  assert.deepStrictEqual(rules('<template>\n  <NuxtLink to="/signup">Click here</NuxtLink>\n</template>\n'), ["vague-button:2"]);
+  // A single "Learn more" stays quiet, as with RouterLink.
+  assert.deepStrictEqual(rules('<template>\n  <NuxtLink to="/sync">Learn more</NuxtLink>\n</template>\n'), []);
+  // The RouterLink behaviour is unchanged.
+  assert.deepStrictEqual(
+    rules('<template>\n  <RouterLink to="/sync">Learn more</RouterLink>\n  <RouterLink to="/share">Learn more</RouterLink>\n</template>\n'),
+    ["vague-button:2", "vague-button:3"]
+  );
+});
+
 test("vague-button flags repeated vague link labels, counted per family (issue #407)", () => {
   const lines = (src, file = "Features.tsx") => scanSource(src, file).filter((f) => f.rule === "vague-button").map((f) => f.line);
   // The issue's repro: two "Learn more" plus one "Read more" are the same
